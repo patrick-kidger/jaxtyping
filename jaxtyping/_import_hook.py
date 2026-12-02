@@ -83,9 +83,9 @@ def _optimized_cache_from_source(typechecker_hash, /, path, debug_override=None)
     # Version 9: Now reporting the correct source code lines. (Important when used with
     #    a debugger.)
     # Version 10: Now respecting `@no_type_check` in the import hook.
-    return cache_from_source(
-        path, debug_override, optimization=f"jaxtyping10{typechecker_hash}"
-    )
+    if debug_override is not None:
+        raise TypeError("debug_override must be set to None")
+    return cache_from_source(path, optimization=f"jaxtyping10{typechecker_hash}")
 
 
 class Typechecker:
@@ -232,8 +232,12 @@ class _JaxtypingLoader(SourceFileLoader):
         super().__init__(*args, **kwargs)
         self._typechecker = typechecker
 
-    def source_to_code(self, data, path, *, _optimize=-1):
+    def source_to_code(self, data, path, fullname=None, *, _optimize=-1):
         source = decode_source(data)
+        if sys.version_info >= (3, 15):
+            compile_kwargs = {"module": fullname}
+        else:
+            compile_kwargs = {}
         tree = _call_with_frames_removed(
             compile,
             source,
@@ -242,11 +246,18 @@ class _JaxtypingLoader(SourceFileLoader):
             ast.PyCF_ONLY_AST,
             dont_inherit=True,
             optimize=_optimize,
+            **compile_kwargs,
         )
         tree = JaxtypingTransformer(typechecker=self._typechecker).visit(tree)
         ast.fix_missing_locations(tree)
         return _call_with_frames_removed(
-            compile, tree, path, "exec", dont_inherit=True, optimize=_optimize
+            compile,
+            tree,
+            path,
+            "exec",
+            dont_inherit=True,
+            optimize=_optimize,
+            **compile_kwargs,
         )
 
     def exec_module(self, module):
