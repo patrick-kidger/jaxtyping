@@ -390,6 +390,9 @@ def _return_abstractarray():
 def _pickle_array_annotation(x: type["AbstractArray"]):
     if x is AbstractArray:
         return _return_abstractarray, ()
+    elif x.dtypes != x.dtype.dtypes:
+        # Nested annotations can narrow the dtypes accepted by the outer dtype.
+        return _make_array, (x.array_type, x.dim_str, x.dtype, x.dtypes)
     else:
         return x.dtype.__getitem__, ((x.array_type, x.dim_str),)
 
@@ -655,8 +658,10 @@ def _make_array_cached(array_type, dim_str, dtypes, name):
     return (array_type, name, dtypes, dims, index_variadic, dim_str)
 
 
-def _make_array(x, dim_str, dtype):
-    out = _make_array_cached(x, dim_str, dtype.dtypes, dtype.__name__)
+def _make_array(x, dim_str, dtype, dtypes=None):
+    if dtypes is None:
+        dtypes = dtype.dtypes
+    out = _make_array_cached(x, dim_str, dtypes, dtype.__name__)
 
     if type(out) is tuple:
         array_type, name, dtypes, dims, index_variadic, dim_str = out
