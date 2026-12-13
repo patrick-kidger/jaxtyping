@@ -9,10 +9,12 @@ try:
 except ImportError:
     torch = None
 
-from jaxtyping import AbstractArray, Array, Float, Shaped
+from jaxtyping import AbstractArray, Float, Float32, Shaped
 
 
 def test_pickle():
+    from jaxtyping import Array
+
     for p in (pickle, cloudpickle):
         x = p.dumps(Shaped[Array, ""])
         y = p.loads(x)
@@ -57,3 +59,15 @@ def test_pickle_anonymous_variadic_dim():
     for p in (pickle, cloudpickle):
         loaded = p.loads(p.dumps(Float[np.ndarray, "..."]))
         assert isinstance(np.zeros((2, 3)), loaded)
+
+
+def test_pickle_nested_dtype():
+    annotation = Shaped[Float32[np.ndarray, "3"], "2"]
+    allowed = np.zeros((2, 3), dtype=np.float32)
+    wrong_dtype = np.zeros((2, 3), dtype=np.int32)
+    wrong_shape = np.zeros((3, 2), dtype=np.float32)
+    for p in (pickle, cloudpickle):
+        loaded = p.loads(p.dumps(annotation))
+        assert isinstance(allowed, loaded)
+        assert not isinstance(wrong_dtype, loaded)
+        assert not isinstance(wrong_shape, loaded)
