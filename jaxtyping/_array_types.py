@@ -229,12 +229,15 @@ def _check_dims(
     return ""
 
 
-def _dtype_is_numpy_struct_array(dtype):
-    return (
-        IS_NUMPY_INSTALLED
-        and (dtype.type.__name__ == "void")
-        and (dtype is not np.dtype(np.void))
-    )
+def _numpy_struct_dtype_name(dtype):
+    if not IS_NUMPY_INSTALLED or not isinstance(dtype, np.dtype):
+        return None
+    if dtype.type is np.record and dtype.names is not None:
+        # recarray uses np.record instead of np.void for the same fields and layout.
+        dtype = np.dtype((np.void, dtype))
+    if dtype.type is np.void and dtype is not np.dtype(np.void):
+        return str(dtype)
+    return None
 
 
 class _MetaAbstractArray(type):
@@ -260,10 +263,7 @@ class _MetaAbstractArray(type):
 
         if hasattr(obj.dtype, "type") and hasattr(obj.dtype.type, "__name__"):
             # JAX, numpy
-            dtype = obj.dtype.type.__name__
-            # numpy structured array is strictly a subtype of np.void
-            if _dtype_is_numpy_struct_array(obj.dtype):
-                dtype = str(obj.dtype)
+            dtype = _numpy_struct_dtype_name(obj.dtype) or obj.dtype.type.__name__
         elif hasattr(obj.dtype, "as_numpy_dtype"):
             # TensorFlow
             dtype = obj.dtype.as_numpy_dtype.__name__
@@ -924,10 +924,7 @@ def make_numpy_struct_dtype(dtype: "np.dtype", name: str):
     A type annotation with classname `name` that matches exactly `dtype` when used like
     any other [`jaxtyping.AbstractDtype`][].
     """
-    if not (
-        IS_NUMPY_INSTALLED
-        and isinstance(dtype, np.dtype)
-        and _dtype_is_numpy_struct_array(dtype)
-    ):
+    dtype_name = _numpy_struct_dtype_name(dtype)
+    if dtype_name is None:
         raise ValueError(f"Expecting a numpy structured array dtype, not {dtype}")
-    return _make_dtype(str(dtype), name)
+    return _make_dtype(dtype_name, name)

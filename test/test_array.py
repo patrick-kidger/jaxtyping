@@ -122,6 +122,20 @@ def test_numpy_struct_dtype():
     assert not isinstance(arr, Dtype3[np.ndarray, "_"])
 
 
+@pytest.mark.parametrize("from_records", [False, True])
+def test_numpy_record_dtype(from_records):
+    from jaxtyping import make_numpy_struct_dtype
+
+    dtype = np.dtype([("id", np.uint8), ("value", np.float32)], align=True)
+    records = np.recarray(3, dtype=dtype)
+    Row = make_numpy_struct_dtype(records.dtype if from_records else dtype, "Row")
+
+    assert isinstance(records, Row[np.ndarray, "3"])
+    assert isinstance(np.empty(3, dtype=dtype), Row[np.ndarray, "3"])
+    other = np.dtype([("id", np.uint8), ("other", np.float32)], align=True)
+    assert not isinstance(np.recarray(3, dtype=other), Row[np.ndarray, "3"])
+
+
 def test_return(jaxtyp, typecheck, getkey):
     @jaxtyp(typecheck)
     def g(x: Float[Array, "b c"]) -> Float[Array, "c b"]:
