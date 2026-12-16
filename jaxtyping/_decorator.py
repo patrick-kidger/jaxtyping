@@ -31,7 +31,7 @@ from typing import (
     get_args,
     get_type_hints,
     Literal,
-    NoReturn,
+    Optional,
     overload,
     ParamSpec,
     TypeVar,
@@ -424,13 +424,19 @@ def jaxtyped(fn=_sentinel, *, typechecker=_sentinel):
                 __tracebackhide__ = True
                 # First type-check just the parameters before the function is
                 # called.
+                param_exc: Optional[Exception] = None
                 try:
                     param_fn(*args, **kwargs)
                 except AnnotationError:
                     raise
-                except Exception:
+                except Exception as e:
+                    param_exc = e
+
+                if param_exc is not None:
+                    single_exc: Optional[Exception] = None
+                    cause: Optional[Exception] = None
                     try:
-                        argmsg = _get_problem_arg(
+                        argmsg, single_exc = _get_problem_arg(
                             param_signature,
                             args,
                             kwargs,
@@ -438,8 +444,7 @@ def jaxtyped(fn=_sentinel, *, typechecker=_sentinel):
                             module,
                             typechecker,
                         )
-                    except TypeCheckError as e:
-                        argmsg = str(e)
+                        cause = param_exc if single_exc is None else single_exc
                         try:
                             module_name = fn.__module__
                             qualname = fn.__qualname__
@@ -459,7 +464,11 @@ def jaxtyped(fn=_sentinel, *, typechecker=_sentinel):
                         if config.jaxtyping_remove_typechecker_stack:
                             raise TypeCheckError(msg) from None
                         else:
-                            raise TypeCheckError(msg) from e
+                            raise TypeCheckError(msg) from cause
+                    finally:
+                        param_exc = None
+                        single_exc = None
+                        cause = None
 
                 # Actually call the function.
                 out = fn(*args, **kwargs)
@@ -718,14 +727,18 @@ def _make_argpiece(p, name_to_annotation, name_to_default):
 
 
 def _get_problem_arg(
-    param_signature: inspect.Signature, args, kwargs, arguments, module, typechecker
-) -> NoReturn:
+    param_signature: inspect.Signature,
+    args,
+    kwargs,
+    arguments,
+    module,
+    typechecker,
+) -> tuple[str, Optional[Exception]]:
     """Determines which argument was likely to be the problematic one responsible for
     raising a type-check error.
 
-    It returns the result by raising an Exception: you should grab this and extract the
-    string out of it. We do this, rather than just returning the value, to aid debugging
-    by making it possible to walk down the stack to the issue.
+    Returns a `(argmsg, cause)` tuple where `cause` is the underlying typechecker
+    exception (or `None` if no single argument could be isolated).
     """
     # No performance concerns, as this is only used when we're about to raise an error
     # anyway.
@@ -755,17 +768,20 @@ def _get_problem_arg(
         )  # but no `jaxtyped`; keep the same environment.
         try:
             fn(*args, **kwargs)
+        except AnnotationError:
+            raise
         except Exception as e:
             keep_value = _pformat(arguments[keep_name], short_self=False)
-            raise TypeCheckError(
+            return (
                 f"\nThe problem arose whilst typechecking parameter '{keep_name}'.\n"
                 f"Actual value: {keep_value}\n"
-                f"Expected type: {keep_annotation}."
-            ) from e
+                f"Expected type: {keep_annotation}.",
+                e,
+            )
     else:
         # Could not localise the problem to a single argument -- probably due to
         # e.g. a mismatched typevar, which each individual argument is okay with.
-        raise TypeCheckError("")
+        return "", None
 
 
 def _remove_typing(x):
