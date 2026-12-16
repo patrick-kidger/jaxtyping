@@ -55,3 +55,31 @@ Runtime type checking **synergises beautifully with `jax.jit`!** All shape check
 #### Other runtime type-checking libraries
 
 Beartype and typeguard happen to be the two most popular runtime type-checking libraries (at least at time of writing), but jaxtyping should be compatible with all runtime type checkers out-of-the-box. The runtime type-checking library just needs to provide a type-checking decorator (analogous to `beartype.beartype` or `typeguard.typechecked`), and perform `isinstance` checks against jaxtyping's types.
+
+For example, you can use [Pydantic](https://docs.pydantic.dev/latest/) via `pydantic.validate_call` with `arbitrary_types_allowed=True` for array types and `validate_return=True` to check return annotations.
+
+```python
+import numpy as np
+from jaxtyping import Float, jaxtyped
+from pydantic import ConfigDict, validate_call
+
+
+typechecker = validate_call(
+    config=ConfigDict(arbitrary_types_allowed=True),
+    validate_return=True,
+)
+
+
+@jaxtyped(typechecker=typechecker)
+def batch_outer_product(
+    x: Float[np.ndarray, "b c1"], y: Float[np.ndarray, "b c2"]
+) -> Float[np.ndarray, "b c1 c2"]:
+    return x[:, :, None] * y[:, None, :]
+
+
+# Passes
+result = batch_outer_product(np.ones((5, 3)), np.ones((5, 12)))
+
+# Fails with jaxtyping.TypeCheckError
+batch_outer_product(np.ones((5, 3)), np.ones((12, 5)))
+```
