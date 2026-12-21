@@ -46,8 +46,8 @@ def pytest_load_initial_conftests(early_config, parser, args):
     maxsplit = -1
     # We avoid splitting on commas inside of the typechecker constructor
     # (e.g. `beartype.beartype(option_a=..., option_b=...)`)
-    if index := value.find("(") != -1:
-        maxsplit = value[:index].count(",") + 1
+    if (index := value.find("(")) != -1:
+        maxsplit = value[:index].count(",")
 
     packages = [pkg.strip() for pkg in value.split(",", maxsplit=maxsplit)]
     *packages, typechecker = packages
