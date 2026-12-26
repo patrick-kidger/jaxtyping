@@ -229,6 +229,21 @@ def _check_dims(
     return ""
 
 
+def _broadcast_shapes(
+    shape1: tuple[int, ...], shape2: tuple[int, ...]
+) -> tuple[int, ...]:
+    # NumPy is optional. Align the trailing axes, keeping unmatched leading axes.
+    if len(shape1) < len(shape2):
+        shape1, shape2 = shape2, shape1
+    result = list(shape1)
+    for i, size in enumerate(shape2, start=len(shape1) - len(shape2)):
+        if result[i] == 1:
+            result[i] = size
+        elif size != 1 and size != result[i]:
+            raise ValueError
+    return tuple(result)
+
+
 def _dtype_is_numpy_struct_array(dtype):
     return (
         IS_NUMPY_INSTALLED
@@ -360,7 +375,7 @@ class _MetaAbstractArray(type):
                     new_shape = obj.shape[i:j]
                     if prev_broadcastable:
                         try:
-                            broadcast_shape = np.broadcast_shapes(new_shape, prev_shape)
+                            broadcast_shape = _broadcast_shapes(new_shape, prev_shape)
                         except ValueError:  # not broadcastable e.g. (3, 4) and (5,)
                             return f"the shape of its variadic dimensions '*{variadic_dim.name}' is {new_shape}, which cannot be broadcast with the existing value of {prev_shape}"  # noqa: E501
                         if not broadcastable and broadcast_shape != new_shape:
@@ -369,7 +384,7 @@ class _MetaAbstractArray(type):
                     else:
                         if broadcastable:
                             try:
-                                broadcast_shape = np.broadcast_shapes(
+                                broadcast_shape = _broadcast_shapes(
                                     new_shape, prev_shape
                                 )
                             except ValueError:  # not broadcastable e.g. (3, 4) and (5,)

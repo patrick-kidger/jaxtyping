@@ -400,6 +400,30 @@ def test_broadcast_variadic_named(jaxtyp, typecheck, getkey):
         g(o, a)
 
 
+def test_broadcast_variadic_without_numpy(monkeypatch):
+    import jaxtyping._array_types as array_types
+
+    monkeypatch.setattr(array_types, "IS_NUMPY_INSTALLED", False)
+    monkeypatch.delattr(array_types, "np")
+    monkeypatch.delattr(array_types, "npt")
+
+    @dc.dataclass
+    class DuckArray:
+        shape: tuple[int, ...]
+        dtype = "float32"
+
+    flexible = Float[DuckArray, "*#batch d"]
+    exact = Float[DuckArray, "*batch d"]
+    with jaxtyped("context"):
+        assert isinstance(DuckArray((2, 1, 4)), flexible)
+        assert isinstance(DuckArray((0, 4)), flexible)
+        assert not isinstance(DuckArray((2, 3, 4)), flexible)
+        assert not isinstance(DuckArray((2, 1, 4)), exact)
+        assert isinstance(DuckArray((2, 0, 4)), exact)
+        assert isinstance(DuckArray((4,)), flexible)
+        assert not isinstance(DuckArray((5, 2, 0, 4)), flexible)
+
+
 def test_variadic_mixed_broadcast(jaxtyp, typecheck, getkey):
     @jaxtyp(typecheck)
     def f(x: Float[Array, " *foo"], y: Float[Array, " #*foo"]):
