@@ -436,7 +436,7 @@ if sys.version_info >= (3, 10):
 
 
 @ft.lru_cache(maxsize=None)
-def _make_array_cached(array_type, dim_str, dtypes, name):
+def _make_array_cached(array_type, dim_str, dtypes, name, array_name_format):
     if not isinstance(dim_str, str):
         raise ValueError(
             "Shape specification must be a string. Axes should be separated with "
@@ -645,18 +645,20 @@ def _make_array_cached(array_type, dim_str, dtypes, name):
         type_str = array_type.__name__
     except AttributeError:
         type_str = repr(array_type)
-    if _array_name_format == "dtype_and_shape":
+    if array_name_format == "dtype_and_shape":
         name = f"{name}[{type_str}, '{dim_str}']"
-    elif _array_name_format == "array":
+    elif array_name_format == "array":
         name = type_str
     else:
-        raise ValueError(f"array_name_format {_array_name_format} not recognised")
+        raise ValueError(f"array_name_format {array_name_format} not recognised")
 
     return (array_type, name, dtypes, dims, index_variadic, dim_str)
 
 
 def _make_array(x, dim_str, dtype):
-    out = _make_array_cached(x, dim_str, dtype.dtypes, dtype.__name__)
+    out = _make_array_cached(
+        x, dim_str, dtype.dtypes, dtype.__name__, _array_name_format
+    )
 
     if type(out) is tuple:
         array_type, name, dtypes, dims, index_variadic, dim_str = out
