@@ -44,15 +44,54 @@ from jaxtyping import (
     Complex,
     Float,
     Float32,
+    get_array_name_format,
     Int,
     jaxtyped,
     Key,
     PRNGKeyArray,
     Scalar,
+    set_array_name_format,
     Shaped,
 )
 
 from .helpers import ParamError, ReturnError
+
+
+@pytest.mark.parametrize(
+    ("first_format", "second_format", "shape"),
+    [
+        ("dtype_and_shape", "array", "2 config_test_batch"),
+        ("array", "dtype_and_shape", "3 config_test_batch"),
+    ],
+)
+def test_array_name_format_after_caching(first_format, second_format, shape):
+    expected = {
+        "array": "ndarray",
+        "dtype_and_shape": f"Float32[ndarray, '{shape}']",
+    }
+    previous_format = get_array_name_format()
+    try:
+        set_array_name_format(first_format)
+        first = Float32[np.ndarray, shape]
+        assert first.__name__ == expected[first_format]
+
+        set_array_name_format(second_format)
+        second = Float32[np.ndarray, shape]
+        assert second.__name__ == expected[second_format]
+        assert first.__name__ == expected[first_format]
+
+        # Switching back should also work with the annotation cached in both formats.
+        set_array_name_format(first_format)
+        third = Float32[np.ndarray, shape]
+        assert third.__name__ == expected[first_format]
+
+        size = int(shape.split()[0])
+        for annotation in (first, second, third):
+            assert isinstance(np.zeros((size, 4), dtype=np.float32), annotation)
+            assert not isinstance(np.zeros((size + 1, 4), dtype=np.float32), annotation)
+            assert not isinstance(np.zeros((size, 4), dtype=np.int32), annotation)
+    finally:
+        set_array_name_format(previous_format)
 
 
 def test_basic(jaxtyp, typecheck):
